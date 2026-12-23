@@ -1,5 +1,10 @@
 # SmartStock — Restaurant OS (React.js + Node.js + Express + MySQL)
 
+**Live Demo:** https://vamanan-project.onrender.com  
+**Repository:** https://github.com/Vamanansrinivasan/Vamanan-Project
+
+> Note: Hosted on Render's free tier — the first request after 15 minutes of inactivity may take ~30–50 seconds to wake up.
+
 Full-stack migration of the **Smart Stock Replenishment System** from a single standalone HTML file into a structured **React.js (Vite)** frontend, **Node.js + Express** REST API backend, and **MySQL** database.
 
 ## Project Structure
