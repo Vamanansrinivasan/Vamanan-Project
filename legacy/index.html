@@ -1,0 +1,1960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Stock Replenishment System</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <link rel="stylesheet" href="styles.css?v=20261012">
+
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+
+    // ==========================================
+    // Initial Stock & Menu & Staff Data
+    // ==========================================
+    const initialStock = [
+      { id: 'i1', name: 'Burger Buns', stock: 150, unit: 'pcs', threshold: 50 },
+      { id: 'i2', name: 'Beef Patties', stock: 120, unit: 'pcs', threshold: 40 },
+      { id: 'i3', name: 'Lettuce', stock: 5000, unit: 'g', threshold: 1000 },
+      { id: 'i4', name: 'Tomatoes', stock: 4500, unit: 'g', threshold: 1500 },
+      { id: 'i5', name: 'Cheese Slices', stock: 200, unit: 'pcs', threshold: 50 },
+      { id: 'i6', name: 'Potatoes (Fries)', stock: 20000, unit: 'g', threshold: 5000 },
+      { id: 'i7', name: 'Cooking Oil', stock: 15000, unit: 'ml', threshold: 3000 },
+      { id: 'i8', name: 'Pizza Dough', stock: 80, unit: 'pcs', threshold: 20 },
+      { id: 'i9', name: 'Tomato Sauce', stock: 8000, unit: 'ml', threshold: 2000 },
+      { id: 'i10', name: 'Mozzarella', stock: 6000, unit: 'g', threshold: 1500 },
+    ];
+
+    const initialMenuItems = [
+      { id: 'm1', name: 'Classic Burger', price: 999, prepTime: 10, ingredients: [
+        { id: 'i1', qty: 1 }, { id: 'i2', qty: 1 }, { id: 'i3', qty: 30 }, { id: 'i4', qty: 40 }, { id: 'i5', qty: 1 }
+      ]},
+      { id: 'm2', name: 'Double Cheese Burger', price: 1299, prepTime: 12, ingredients: [
+        { id: 'i1', qty: 1 }, { id: 'i2', qty: 2 }, { id: 'i3', qty: 30 }, { id: 'i4', qty: 40 }, { id: 'i5', qty: 2 }
+      ]},
+      { id: 'm3', name: 'French Fries', price: 399, prepTime: 5, ingredients: [
+        { id: 'i6', qty: 200 }, { id: 'i7', qty: 50 }
+      ]},
+      { id: 'm4', name: 'Margherita Pizza', price: 1199, prepTime: 15, ingredients: [
+        { id: 'i8', qty: 1 }, { id: 'i9', qty: 100 }, { id: 'i10', qty: 150 }
+      ]},
+    ];
+
+    const initialEmployees = [
+      { id: 'e1', name: 'John Doe', role: 'Head Chef', baseSalary: 30000 },
+      { id: 'e2', name: 'Jane Smith', role: 'Lead Waiter', baseSalary: 15000 },
+      { id: 'e3', name: 'Rahul Sharma', role: 'Kitchen Asst.', baseSalary: 18000 },
+    ];
+
+    const initialAttendanceData = {
+      e1: { status: 'present', overtimeHours: 2 },
+      e2: { status: 'present', overtimeHours: 0 },
+      e3: { status: 'present', overtimeHours: 1 },
+    };
+
+    const initialHistoryData = [
+      {
+        id: 'b-init-1',
+        table: 'Table 4',
+        items: [
+          { id: 'm1', name: 'Classic Burger', price: 999, qty: 2 },
+          { id: 'm3', name: 'French Fries', price: 399, qty: 1 }
+        ],
+        total: 2588.72,
+        laborCost: 37.5,
+        timestamp: new Date(Date.now() - 3600000 * 2).toISOString()
+      },
+      {
+        id: 'b-init-2',
+        table: 'Table 2',
+        items: [
+          { id: 'm4', name: 'Margherita Pizza', price: 1199, qty: 1 }
+        ],
+        total: 1294.92,
+        laborCost: 22.5,
+        timestamp: new Date(Date.now() - 3600000 * 1).toISOString()
+      }
+    ];
+
+    // Consolidated Initial History across all modules
+    const initialSummaryLogData = [
+      {
+        id: 'log-1',
+        module: 'BILLING',
+        title: 'Bill Completed - Table 4',
+        description: 'Order for 2x Classic Burger, 1x French Fries completed. Total: ₹2,588.72. Stock auto-deducted.',
+        tags: ['Table 4', '₹2,588.72', '2 Items'],
+        timestamp: new Date(Date.now() - 3600000 * 2).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        rawText: '🧾 *[BILLING]* Table 4: Bill of ₹2,588.72 generated (2x Classic Burger, 1x French Fries). Stock deducted.'
+      },
+      {
+        id: 'log-2',
+        module: 'ERP',
+        title: 'Shift Attendance Marked - John Doe',
+        description: 'John Doe (Head Chef) marked Present with 2 hours overtime logged.',
+        tags: ['John Doe', 'Present', '+2 hrs OT'],
+        timestamp: new Date(Date.now() - 3600000 * 1.8).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        rawText: '👥 *[ERP]* John Doe (Head Chef) marked Present (+2 OT hrs). Dynamic payroll updated.'
+      },
+      {
+        id: 'log-3',
+        module: 'INVENTORY',
+        title: 'Initial Stock Audit & Calibration',
+        description: 'Verified 10 core inventory items with auto-replenishment threshold monitors.',
+        tags: ['10 Items', 'Stock Healthy', 'Automated'],
+        timestamp: new Date(Date.now() - 3600000 * 1.5).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        rawText: '📦 *[INVENTORY]* Stock audit calibrated: 10 tracked ingredients initialized.'
+      },
+      {
+        id: 'log-4',
+        module: 'BILLING',
+        title: 'Bill Completed - Table 2',
+        description: 'Order for 1x Margherita Pizza completed. Total: ₹1,294.92. Stock auto-deducted.',
+        tags: ['Table 2', '₹1,294.92', '1 Item'],
+        timestamp: new Date(Date.now() - 3600000 * 1).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        rawText: '🧾 *[BILLING]* Table 2: Bill of ₹1,294.92 generated (1x Margherita Pizza). Stock deducted.'
+      },
+      {
+        id: 'log-5',
+        module: 'ANALYSIS',
+        title: 'Mid-Day Operational Snapshot',
+        description: 'Total revenue reached ₹3,883.64 with estimated direct labor costs at ₹60.00. High margins maintained.',
+        tags: ['Revenue ₹3,883.64', 'Gross Margin 98%'],
+        timestamp: new Date(Date.now() - 3600000 * 0.5).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        rawText: '📊 *[ANALYSIS]* Mid-day snapshot: Total Revenue ₹3,883.64, Labor ₹60.00, Gross Profit ₹3,823.64.'
+      }
+    ];
+
+    const tables = Array.from({length: 12}, (_, i) => `Table ${i + 1}`);
+
+    // Helper: Toast Notification
+    const showToast = (message, type = 'success') => {
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      const icon = type === 'success' ? 'fa-check-circle' : 'fa-exclamation-circle';
+      const color = type === 'success' ? 'var(--success)' : 'var(--danger)';
+      toast.innerHTML = `<i class="fa-solid ${icon}" style="color:${color}"></i> ${message}`;
+      document.body.appendChild(toast);
+      setTimeout(() => {
+        toast.style.animation = 'slideUp 0.3s ease reverse forwards';
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    };
+
+    // Helper: WhatsApp URL
+    const getWhatsAppUrl = (phoneWithCode, text) => {
+      const clean = phoneWithCode.replace(/\D/g, '');
+      return `https://wa.me/${clean}?text=${encodeURIComponent(text)}`;
+    };
+
+    // ==========================================
+    // 1. WhatsApp Number Entry Space (Auth Gate)
+    // ==========================================
+    const WhatsAppAuthGate = ({ onLogin, savedPhone }) => {
+      const [countryCode, setCountryCode] = useState('+91');
+      const [phone, setPhone] = useState(savedPhone ? savedPhone.replace(/^\+\d+\s*/, '') : '');
+      const [error, setError] = useState('');
+
+      const handleSubmit = (e) => {
+        if (e) e.preventDefault();
+        const digits = phone.replace(/\D/g, '');
+        if (digits.length < 7) {
+          setError('Please enter a valid WhatsApp mobile number (minimum 7-10 digits).');
+          return;
+        }
+        setError('');
+        onLogin(countryCode, digits);
+      };
+
+      const handleDemoFill = () => {
+        setCountryCode('+91');
+        setPhone('9876543210');
+        setError('');
+      };
+
+      return (
+        <div className="auth-overlay">
+          <div className="auth-card">
+            <div className="auth-badge">
+              <i className="fa-brands fa-whatsapp"></i> Live Dispatch System
+            </div>
+            
+            <h2 className="auth-title">Enter WhatsApp Number</h2>
+            <p className="auth-desc">
+              Please enter your WhatsApp mobile number below. Once entered, the main page opens up. Every update in the summary block (Billing, Stock, Analysis, Menu & ERP) will be dispatched to this number as a text message.
+            </p>
+
+            {error && (
+              <div style={{ background: '#fee2e2', color: '#991b1b', padding: '10px 14px', borderRadius: '8px', fontSize: '13px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <i className="fa-solid fa-circle-exclamation"></i> {error}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit}>
+              <div className="auth-form-group">
+                <label className="auth-label">WhatsApp Mobile Number</label>
+                <div className="phone-input-row">
+                  <select 
+                    className="country-select" 
+                    value={countryCode} 
+                    onChange={e => setCountryCode(e.target.value)}
+                  >
+                    <option value="+91">🇮🇳 +91 (IN)</option>
+                    <option value="+1">🇺🇸 +1 (US)</option>
+                    <option value="+44">🇬🇧 +44 (UK)</option>
+                    <option value="+971">🇦🇪 +971 (UAE)</option>
+                    <option value="+61">🇦🇺 +61 (AU)</option>
+                    <option value="+65">🇸🇬 +65 (SG)</option>
+                  </select>
+                  <input 
+                    type="tel"
+                    className="phone-input"
+                    placeholder="Enter WhatsApp number..."
+                    value={phone}
+                    onChange={e => setPhone(e.target.value)}
+                    autoFocus
+                  />
+                </div>
+              </div>
+
+              <button type="submit" className="auth-submit-btn">
+                <i className="fa-brands fa-whatsapp" style={{ fontSize: '18px' }}></i> Enter & Open Main Page
+              </button>
+            </form>
+
+            <button type="button" className="demo-fill-btn" onClick={handleDemoFill}>
+              <i className="fa-solid fa-wand-magic-sparkles"></i> Quick Demo: Use +91 98765 43210
+            </button>
+
+            <div className="auth-feature-box">
+              <div className="auth-feature-title">
+                <i className="fa-solid fa-bell" style={{ color: 'var(--wa-green)' }}></i> Real-time Summary Dispatch:
+              </div>
+              <ul className="auth-feature-list">
+                <li><i className="fa-solid fa-check"></i> <strong>Billing System:</strong> Bill totals, items, and stock deductions</li>
+                <li><i className="fa-solid fa-check"></i> <strong>Dashboard & Stock:</strong> Real-time low-stock threshold warnings</li>
+                <li><i className="fa-solid fa-check"></i> <strong>Daily Analysis:</strong> Gross profit, revenue, and usage audits</li>
+                <li><i className="fa-solid fa-check"></i> <strong>Employee ERP:</strong> Staff attendance and overtime updates</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // Sidebar Component
+    // ==========================================
+    const Sidebar = ({ currentView, setCurrentView, summaryCount, whatsappPhone, onOpenDispatchCenter }) => (
+      <div className="sidebar">
+        <div className="logo-container">
+          <i className="fa-solid fa-boxes-stacked logo-icon"></i>
+          <div>
+            <span className="logo-text">SmartStock</span>
+            <div style={{ fontSize: '11px', color: 'var(--text-light)', fontWeight: 500 }}>Restaurant OS</div>
+          </div>
+        </div>
+        
+        <div className={`nav-item ${currentView === 'dashboard' ? 'active' : ''}`} onClick={() => setCurrentView('dashboard')}>
+          <i className="fa-solid fa-chart-pie nav-icon"></i> Dashboard (Main)
+        </div>
+
+        <div className={`nav-item ${currentView === 'summary' ? 'active' : ''}`} onClick={() => setCurrentView('summary')}>
+          <i className="fa-solid fa-clipboard-list nav-icon"></i> Summary Hub
+          {summaryCount > 0 && <span className="nav-badge">{summaryCount}</span>}
+        </div>
+
+        <div className={`nav-item ${currentView === 'billing' ? 'active' : ''}`} onClick={() => setCurrentView('billing')}>
+          <i className="fa-solid fa-cash-register nav-icon"></i> Billing System
+        </div>
+
+        <div className={`nav-item ${currentView === 'analysis' ? 'active' : ''}`} onClick={() => setCurrentView('analysis')}>
+          <i className="fa-solid fa-chart-line nav-icon"></i> Daily Analysis
+        </div>
+        
+        <div style={{ margin: '16px 24px 8px 24px', fontSize: '11px', fontWeight: '700', color: 'var(--text-light)', textTransform: 'uppercase', letterSpacing: '1px' }}>
+          Management
+        </div>
+        
+        <div className={`nav-item ${currentView === 'management' ? 'active' : ''}`} onClick={() => setCurrentView('management')}>
+          <i className="fa-solid fa-boxes-packing nav-icon"></i> Inventory & Menu
+        </div>
+
+        <div className={`nav-item ${currentView === 'erp' ? 'active' : ''}`} onClick={() => setCurrentView('erp')}>
+          <i className="fa-solid fa-users nav-icon"></i> Employee ERP
+        </div>
+
+        <div style={{ marginTop: 'auto', padding: '16px', borderTop: '1px solid var(--gray-200)' }}>
+          <div 
+            onClick={onOpenDispatchCenter}
+            style={{ 
+              background: 'var(--wa-light)', 
+              borderRadius: '8px', 
+              padding: '10px 12px', 
+              cursor: 'pointer',
+              border: '1px solid rgba(37, 211, 102, 0.3)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px'
+            }}
+          >
+            <i className="fa-brands fa-whatsapp" style={{ color: 'var(--wa-dark-green)', fontSize: '20px' }}></i>
+            <div style={{ overflow: 'hidden' }}>
+              <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--wa-dark-green)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <span className="pulse-dot"></span> WhatsApp Connected
+              </div>
+              <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--gray-800)', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>
+                {whatsappPhone || 'Not set'}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+
+    // ==========================================
+    // Top Bar Component
+    // ==========================================
+    const AppTopBar = ({ currentView, whatsappPhone, onOpenDispatchCenter, onChangeNumber }) => {
+      const titles = {
+        dashboard: 'Main Page & Operations Dashboard',
+        summary: 'Executive Summary Hub & Complete History',
+        billing: 'Point of Sale & Billing System',
+        analysis: 'Daily Financials & Ingredient Usage Analysis',
+        management: 'Inventory Stocks & Menu Recipes',
+        erp: 'Employee ERP & Dynamic Monthly Payroll',
+      };
+
+      return (
+        <div className="app-topbar">
+          <div className="topbar-left">
+            <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--gray-800)' }}>
+              {titles[currentView] || 'SmartStock'}
+            </h2>
+          </div>
+          <div className="topbar-right">
+            <button 
+              className="whatsapp-pill-btn"
+              onClick={onOpenDispatchCenter}
+              title="Click to view WhatsApp Notification Center"
+            >
+              <span className="pulse-dot"></span>
+              <i className="fa-brands fa-whatsapp"></i>
+              <span>{whatsappPhone}</span>
+            </button>
+
+            <button 
+              className="btn-secondary-hero" 
+              style={{ color: 'var(--gray-800)', borderColor: 'var(--gray-200)', background: 'var(--white)', padding: '6px 14px', fontSize: '12px' }}
+              onClick={onChangeNumber}
+              title="Change or re-enter WhatsApp phone number"
+            >
+              <i className="fa-solid fa-arrow-right-from-bracket"></i> Change Number
+            </button>
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // 2. Comprehensive Summary Block Component
+    // (Consolidates all history of Dashboard, Billing, Daily Analysis, Inventory/Menu, ERP)
+    // ==========================================
+    const SummaryBlock = ({ 
+      summaryLog, 
+      stock, 
+      history, 
+      employees, 
+      attendance, 
+      menuItems, 
+      whatsappPhone, 
+      dispatchesCount,
+      onSendDailySummaryToWhatsApp,
+      isEmbedded = false
+    }) => {
+      const [filter, setFilter] = useState('ALL');
+      const [searchTerm, setSearchTerm] = useState('');
+
+      // Calculated Metrics across all modules
+      const totalRevenue = history.reduce((sum, b) => sum + b.total, 0);
+      const totalLabor = history.reduce((sum, b) => sum + b.laborCost, 0);
+      const grossProfit = totalRevenue - totalLabor;
+      const lowStockItems = stock.filter(item => item.stock <= item.threshold);
+      
+      const presentStaff = employees.filter(e => {
+        const att = attendance[e.id];
+        return att ? att.status === 'present' : true;
+      }).length;
+
+      const totalOTHours = employees.reduce((sum, e) => {
+        const att = attendance[e.id];
+        return sum + (att && att.overtimeHours ? Number(att.overtimeHours) : 0);
+      }, 0);
+
+      const totalMonthlyPayroll = employees.reduce((s, e) => s + e.baseSalary, 0);
+
+      // Filtered log feed
+      const filteredLogs = useMemo(() => {
+        return summaryLog.filter(log => {
+          const matchFilter = filter === 'ALL' || log.module === filter;
+          const matchSearch = searchTerm === '' || 
+            log.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            log.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+            (log.tags && log.tags.some(t => t.toLowerCase().includes(searchTerm.toLowerCase())));
+          return matchFilter && matchSearch;
+        });
+      }, [summaryLog, filter, searchTerm]);
+
+      const handleCopyReport = () => {
+        const text = [
+          `📊 *SmartStock Operations Executive Summary*`,
+          `WhatsApp Alerts Recipient: ${whatsappPhone}`,
+          `Date: ${new Date().toLocaleString()}`,
+          `-------------------------------------------`,
+          `1. BILLING & REVENUE: ₹${totalRevenue.toFixed(2)} (${history.length} Bills completed)`,
+          `2. DAILY ANALYSIS: Labor ₹${totalLabor.toFixed(2)} | Gross Profit ₹${grossProfit.toFixed(2)}`,
+          `3. INVENTORY & MENU: ${stock.length - lowStockItems.length} Healthy, ${lowStockItems.length} Low, ${menuItems.length} Dishes`,
+          `4. EMPLOYEE ERP: ${presentStaff}/${employees.length} Staff on Duty | OT: ${totalOTHours} hrs | Payroll: ₹${totalMonthlyPayroll}`,
+          `-------------------------------------------`,
+          `Latest Updates (${summaryLog.length} events logged):`,
+          ...summaryLog.slice(0, 8).map((l, i) => `${i+1}. [${l.module}] ${l.title} - ${l.description}`)
+        ].join('\n');
+
+        navigator.clipboard.writeText(text);
+        showToast('Complete summary report copied to clipboard!');
+      };
+
+      return (
+        <div className="summary-container" style={{ marginBottom: isEmbedded ? '32px' : '0' }}>
+          {/* Hero Banner */}
+          <div className="summary-hero-card">
+            <div className="summary-hero-header">
+              <div>
+                <h1 className="summary-hero-title">
+                  <i className="fa-solid fa-clipboard-list" style={{ color: 'var(--wa-green)' }}></i>
+                  Operations Summary Block & Unified History
+                </h1>
+                <p className="summary-hero-subtitle">
+                  Comprehensive real-time intelligence enhancing Dashboard, Billing System, Daily Analysis, Inventory & Menu, and Employee ERP.
+                </p>
+              </div>
+              
+              <div className="summary-action-btns">
+                <button className="btn-wa-hero" onClick={onSendDailySummaryToWhatsApp}>
+                  <i className="fa-brands fa-whatsapp" style={{ fontSize: '16px' }}></i>
+                  Send Full Summary to WhatsApp
+                </button>
+                <button className="btn-secondary-hero" onClick={handleCopyReport}>
+                  <i className="fa-solid fa-copy"></i> Copy Report
+                </button>
+              </div>
+            </div>
+
+            {/* Top KPI Ribbon */}
+            <div className="summary-kpi-grid">
+              <div className="summary-kpi-item">
+                <div className="summary-kpi-label">
+                  <i className="fa-solid fa-receipt"></i> Billing Revenue
+                </div>
+                <div className="summary-kpi-value">₹{totalRevenue.toFixed(2)}</div>
+                <div className="summary-kpi-sub">{history.length} orders recorded</div>
+              </div>
+
+              <div className="summary-kpi-item">
+                <div className="summary-kpi-label">
+                  <i className="fa-solid fa-chart-line"></i> Daily Est. Profit
+                </div>
+                <div className="summary-kpi-value" style={{ color: 'var(--wa-green)' }}>
+                  ₹{grossProfit.toFixed(2)}
+                </div>
+                <div className="summary-kpi-sub">Direct Labor: -₹{totalLabor.toFixed(2)}</div>
+              </div>
+
+              <div className="summary-kpi-item">
+                <div className="summary-kpi-label">
+                  <i className="fa-solid fa-boxes-stacked"></i> Stock Health
+                </div>
+                <div className="summary-kpi-value">
+                  {stock.length - lowStockItems.length} / {stock.length}
+                </div>
+                <div className="summary-kpi-sub" style={{ color: lowStockItems.length > 0 ? '#fca5a5' : '#86efac' }}>
+                  {lowStockItems.length > 0 ? `${lowStockItems.length} low stock alerts` : 'All healthy'}
+                </div>
+              </div>
+
+              <div className="summary-kpi-item">
+                <div className="summary-kpi-label">
+                  <i className="fa-solid fa-users"></i> Staff on Duty
+                </div>
+                <div className="summary-kpi-value">{presentStaff} / {employees.length}</div>
+                <div className="summary-kpi-sub">{totalOTHours} hrs overtime logged</div>
+              </div>
+
+              <div className="summary-kpi-item">
+                <div className="summary-kpi-label">
+                  <i className="fa-brands fa-whatsapp"></i> WhatsApp Dispatches
+                </div>
+                <div className="summary-kpi-value" style={{ color: 'var(--wa-green)' }}>
+                  {dispatchesCount}
+                </div>
+                <div className="summary-kpi-sub">Sent to {whatsappPhone}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Consolidated 3 Module Highlights Grid */}
+          <div className="module-highlights-grid">
+            <div className="highlight-box">
+              <div className="highlight-title">
+                <i className="fa-solid fa-cash-register" style={{ color: 'var(--primary-blue)' }}></i>
+                Billing & Sales History
+              </div>
+              <div className="highlight-item">
+                <span className="highlight-label">Completed Bills:</span>
+                <span className="highlight-val">{history.length} orders</span>
+              </div>
+              <div className="highlight-item">
+                <span className="highlight-label">Average Order Ticket:</span>
+                <span className="highlight-val">₹{history.length ? (totalRevenue / history.length).toFixed(2) : '0.00'}</span>
+              </div>
+              <div className="highlight-item">
+                <span className="highlight-label">Active Tables Served:</span>
+                <span className="highlight-val">{new Set(history.map(b => b.table)).size} tables</span>
+              </div>
+            </div>
+
+            <div className="highlight-box">
+              <div className="highlight-title">
+                <i className="fa-solid fa-boxes-packing" style={{ color: '#059669' }}></i>
+                Inventory & Menu History
+              </div>
+              <div className="highlight-item">
+                <span className="highlight-label">Tracked Ingredients:</span>
+                <span className="highlight-val">{stock.length} items</span>
+              </div>
+              <div className="highlight-item">
+                <span className="highlight-label">Threshold Violations:</span>
+                <span className="highlight-val" style={{ color: lowStockItems.length > 0 ? 'var(--danger)' : 'var(--success)' }}>
+                  {lowStockItems.length} Critical
+                </span>
+              </div>
+              <div className="highlight-item">
+                <span className="highlight-label">Menu Dishes Offered:</span>
+                <span className="highlight-val">{menuItems.length} recipes</span>
+              </div>
+            </div>
+
+            <div className="highlight-box">
+              <div className="highlight-title">
+                <i className="fa-solid fa-users" style={{ color: '#7c3aed' }}></i>
+                Employee ERP & Payroll History
+              </div>
+              <div className="highlight-item">
+                <span className="highlight-label">Active Team:</span>
+                <span className="highlight-val">{employees.length} employees</span>
+              </div>
+              <div className="highlight-item">
+                <span className="highlight-label">Attendance Rate:</span>
+                <span className="highlight-val">{((presentStaff / employees.length) * 100).toFixed(0)}% present</span>
+              </div>
+              <div className="highlight-item">
+                <span className="highlight-label">Base Monthly Payroll:</span>
+                <span className="highlight-val">₹{totalMonthlyPayroll.toLocaleString()}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Filter Pills & Live Search */}
+          <div className="summary-toolbar">
+            <div className="filter-pills">
+              <button className={`filter-pill ${filter === 'ALL' ? 'active' : ''}`} onClick={() => setFilter('ALL')}>
+                All History ({summaryLog.length})
+              </button>
+              <button className={`filter-pill ${filter === 'BILLING' ? 'active' : ''}`} onClick={() => setFilter('BILLING')}>
+                <i className="fa-solid fa-receipt"></i> Billing
+              </button>
+              <button className={`filter-pill ${filter === 'INVENTORY' ? 'active' : ''}`} onClick={() => setFilter('INVENTORY')}>
+                <i className="fa-solid fa-box"></i> Inventory
+              </button>
+              <button className={`filter-pill ${filter === 'MENU' ? 'active' : ''}`} onClick={() => setFilter('MENU')}>
+                <i className="fa-solid fa-utensils"></i> Menu
+              </button>
+              <button className={`filter-pill ${filter === 'ERP' ? 'active' : ''}`} onClick={() => setFilter('ERP')}>
+                <i className="fa-solid fa-users"></i> Employee ERP
+              </button>
+              <button className={`filter-pill ${filter === 'ALERT' ? 'active' : ''}`} onClick={() => setFilter('ALERT')}>
+                <i className="fa-solid fa-triangle-exclamation"></i> Stock Alerts
+              </button>
+              <button className={`filter-pill ${filter === 'ANALYSIS' ? 'active' : ''}`} onClick={() => setFilter('ANALYSIS')}>
+                <i className="fa-solid fa-chart-line"></i> Daily Analysis
+              </button>
+            </div>
+
+            <div className="search-input-wrap">
+              <i className="fa-solid fa-magnifying-glass"></i>
+              <input 
+                type="text" 
+                className="search-input" 
+                placeholder="Search history, dishes, staff, tables..." 
+                value={searchTerm}
+                onChange={e => setSearchTerm(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {/* Chronological Activity Feed */}
+          <div className="timeline-feed">
+            {filteredLogs.length === 0 ? (
+              <div className="card" style={{ textAlign: 'center', padding: '36px 20px', color: 'var(--text-light)' }}>
+                <p>No activity found matching your criteria.</p>
+              </div>
+            ) : (
+              filteredLogs.slice(0, isEmbedded ? 5 : undefined).map(log => {
+                const getIconClass = () => {
+                  switch (log.module) {
+                    case 'BILLING': return 'icon-billing fa-solid fa-receipt';
+                    case 'INVENTORY': return 'icon-inventory fa-solid fa-box';
+                    case 'MENU': return 'icon-menu fa-solid fa-utensils';
+                    case 'ERP': return 'icon-erp fa-solid fa-user-check';
+                    case 'ALERT': return 'icon-alert fa-solid fa-triangle-exclamation';
+                    case 'ANALYSIS': return 'icon-analysis fa-solid fa-chart-pie';
+                    default: return 'icon-billing fa-solid fa-bell';
+                  }
+                };
+
+                const getBadgeClass = () => {
+                  switch (log.module) {
+                    case 'BILLING': return 'badge-billing';
+                    case 'INVENTORY': return 'badge-inventory';
+                    case 'MENU': return 'badge-menu';
+                    case 'ERP': return 'badge-erp';
+                    case 'ALERT': return 'badge-alert';
+                    case 'ANALYSIS': return 'badge-analysis';
+                    default: return 'badge-billing';
+                  }
+                };
+
+                const waText = log.rawText || `${log.title}: ${log.description}`;
+                const waUrl = getWhatsAppUrl(whatsappPhone, waText);
+
+                return (
+                  <div className="timeline-item" key={log.id}>
+                    <div className={`timeline-icon-wrap ${getIconClass().split(' ')[0]}`}>
+                      <i className={getIconClass().split(' ').slice(1).join(' ')}></i>
+                    </div>
+
+                    <div className="timeline-content">
+                      <div className="timeline-header">
+                        <div className="timeline-title-row">
+                          <span className={`timeline-badge ${getBadgeClass()}`}>{log.module}</span>
+                          <span className="timeline-title">{log.title}</span>
+                        </div>
+                        <span className="timeline-time">{log.timestamp}</span>
+                      </div>
+
+                      <p className="timeline-desc">{log.description}</p>
+
+                      <div className="timeline-tags">
+                        {log.tags && log.tags.map((tag, tIdx) => (
+                          <span 
+                            key={tIdx} 
+                            className={`timeline-tag ${tag.includes('₹') ? 'tag-accent' : tag.includes('Alert') || tag.includes('Critical') ? 'tag-danger' : ''}`}
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                        <span className="wa-status-tag">
+                          <i className="fa-brands fa-whatsapp"></i> WhatsApp Text Sent
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="timeline-actions">
+                      <a 
+                        href={waUrl} 
+                        target="_blank" 
+                        rel="noopener noreferrer" 
+                        className="btn-open-wa"
+                        title="Open WhatsApp chat with pre-filled message"
+                      >
+                        <i className="fa-brands fa-whatsapp"></i> Open
+                      </a>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // Dashboard Component (Main Page)
+    // ==========================================
+    const Dashboard = ({ 
+      stock, 
+      setStock, 
+      onQuickRestock, 
+      setCurrentView, 
+      summaryLog, 
+      history, 
+      employees, 
+      attendance, 
+      menuItems, 
+      whatsappPhone, 
+      dispatchesCount,
+      onSendDailySummaryToWhatsApp 
+    }) => {
+      const lowStockItems = stock.filter(item => item.stock <= item.threshold);
+      
+      return (
+        <div className="main-content">
+          <div className="header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div>
+              <h1 className="header-title">Operations Dashboard</h1>
+              <p className="header-subtitle">Live overview of your restaurant's inventory & unified activity stream</p>
+            </div>
+            <button 
+              className="btn-primary" 
+              style={{ width: 'auto', background: 'var(--gray-800)' }}
+              onClick={() => setCurrentView('summary')}
+            >
+              <i className="fa-solid fa-clipboard-list"></i> View All {summaryLog.length} Summary Logs
+            </button>
+          </div>
+          
+          <div className="grid-3">
+            <div className="card stat-card">
+              <div className="stat-icon"><i className="fa-solid fa-cubes"></i></div>
+              <div className="stat-content">
+                <h3>{stock.length}</h3>
+                <p>Tracked Ingredients</p>
+              </div>
+            </div>
+            <div className="card stat-card">
+              <div className="stat-icon warning"><i className="fa-solid fa-triangle-exclamation"></i></div>
+              <div className="stat-content">
+                <h3>{lowStockItems.length}</h3>
+                <p>Items Low on Stock</p>
+              </div>
+            </div>
+            <div className="card stat-card">
+              <div className="stat-icon success"><i className="fa-solid fa-check-circle"></i></div>
+              <div className="stat-content">
+                <h3>{stock.length - lowStockItems.length}</h3>
+                <p>Healthy Stock Items</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Embedded Summary Block directly on Dashboard */}
+          <SummaryBlock 
+            summaryLog={summaryLog}
+            stock={stock}
+            history={history}
+            employees={employees}
+            attendance={attendance}
+            menuItems={menuItems}
+            whatsappPhone={whatsappPhone}
+            dispatchesCount={dispatchesCount}
+            onSendDailySummaryToWhatsApp={onSendDailySummaryToWhatsApp}
+            isEmbedded={true}
+          />
+          
+          {/* Current Inventory Table */}
+          <div className="card">
+            <div className="card-title">
+              Current Inventory Health
+              {lowStockItems.length > 0 && <span className="badge warning">Needs Attention</span>}
+            </div>
+            <div className="stock-list">
+              {stock.map(item => {
+                const percent = Math.min((item.stock / (item.threshold * 3)) * 100, 100);
+                const isCritical = item.stock <= item.threshold / 2;
+                const isLow = item.stock <= item.threshold && !isCritical;
+                
+                return (
+                  <div className="stock-item" key={item.id}>
+                    <div className="stock-info">
+                      <div className="stock-icon"><i className="fa-solid fa-box"></i></div>
+                      <div className="stock-details">
+                        <h4>{item.name}</h4>
+                        <p>Min required: {item.threshold} {item.unit}</p>
+                      </div>
+                    </div>
+                    <div className="stock-info" style={{ gap: '16px' }}>
+                      <div className="progress-container">
+                        <div 
+                          className={`progress-bar ${isCritical ? 'progress-critical' : isLow ? 'progress-low' : 'progress-good'}`}
+                          style={{ width: `${Math.max(percent, 5)}%` }}
+                        ></div>
+                      </div>
+                      <div className="stock-amount" style={{ width: '80px', textAlign: 'right' }}>
+                        {item.stock} {item.unit}
+                      </div>
+
+                      {item.stock <= item.threshold && (
+                        <button 
+                          className="btn-primary" 
+                          style={{ width: 'auto', padding: '6px 10px', fontSize: '11px', background: 'var(--success)' }}
+                          onClick={() => onQuickRestock(item.id)}
+                          title="Quick restock & send WhatsApp alert"
+                        >
+                          <i className="fa-solid fa-plus"></i> Restock
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // Billing System Component
+    // ==========================================
+    const BillingSystem = ({ stock, setStock, logBill, menuItems, onBillingCompleted }) => {
+      const [selectedTable, setSelectedTable] = useState('');
+      const [billItems, setBillItems] = useState([]);
+      
+      const addItemToBill = (menuItem) => {
+        setBillItems(prev => {
+          const existing = prev.find(i => i.id === menuItem.id);
+          if (existing) {
+            return prev.map(i => i.id === menuItem.id ? { ...i, qty: i.qty + 1 } : i);
+          }
+          return [...prev, { ...menuItem, qty: 1 }];
+        });
+      };
+      
+      const updateQty = (id, delta) => {
+        setBillItems(prev => prev.map(item => {
+          if (item.id === id) {
+            const newQty = Math.max(0, item.qty + delta);
+            return { ...item, qty: newQty };
+          }
+          return item;
+        }).filter(item => item.qty > 0));
+      };
+      
+      const subtotal = billItems.reduce((sum, item) => sum + (item.price * item.qty), 0);
+      const tax = subtotal * 0.08;
+      const total = subtotal + tax;
+      
+      const generateBill = () => {
+        if (!selectedTable) return alert("Please select a table");
+        if (billItems.length === 0) return alert("Please add items to bill");
+        
+        let newStock = [...stock];
+        let stockWarning = false;
+        let depletedItems = [];
+        
+        billItems.forEach(billItem => {
+          for (let i = 0; i < billItem.qty; i++) {
+            billItem.ingredients.forEach(ing => {
+              const stockIdx = newStock.findIndex(s => s.id === ing.id);
+              if (stockIdx >= 0) {
+                newStock[stockIdx].stock -= ing.qty;
+                if (newStock[stockIdx].stock <= newStock[stockIdx].threshold) {
+                  depletedItems.push(newStock[stockIdx]);
+                }
+                if (newStock[stockIdx].stock < 0) stockWarning = true;
+              }
+            });
+          }
+        });
+        
+        if (stockWarning) {
+          const confirm = window.confirm("Warning: This order will bring some ingredients below 0. Continue anyway?");
+          if (!confirm) return;
+        }
+        
+        setStock(newStock);
+        
+        const laborCost = billItems.reduce((acc, item) => acc + (item.prepTime * 1.5), 0);
+        
+        const billData = {
+          id: 'b-' + Date.now(),
+          table: selectedTable,
+          items: billItems,
+          total,
+          laborCost
+        };
+        
+        logBill(billData);
+        onBillingCompleted(billData, depletedItems);
+        
+        setBillItems([]);
+        setSelectedTable('');
+        showToast('Bill generated and WhatsApp notification sent!');
+      };
+      
+      return (
+        <div className="main-content">
+          <div className="header">
+            <h1 className="header-title">Billing System</h1>
+            <p className="header-subtitle">Create table orders, auto-deduct inventory, and send WhatsApp text receipt</p>
+          </div>
+          
+          <div className="billing-layout">
+            <div className="card">
+              <div className="card-title">Menu Dishes</div>
+              <div className="menu-grid">
+                {menuItems.map(item => (
+                  <div className="menu-item" key={item.id} onClick={() => addItemToBill(item)}>
+                    <h4>{item.name}</h4>
+                    <p>₹{item.price.toFixed(2)}</p>
+                    <div className="menu-ingredients">
+                      {item.ingredients.length} ingredients uses stock
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            
+            <div className="card bill-summary">
+              <div className="card-title">Current Table Bill</div>
+              
+              <div className="form-group">
+                <label>Select Table</label>
+                <select value={selectedTable} onChange={e => setSelectedTable(e.target.value)}>
+                  <option value="">-- Choose Table --</option>
+                  {tables.map(t => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </div>
+              
+              <div className="bill-items">
+                {billItems.length === 0 ? (
+                  <p style={{textAlign: 'center', color: 'var(--text-light)', marginTop: '40px'}}>No items added yet</p>
+                ) : (
+                  billItems.map(item => (
+                    <div className="bill-item-row" key={item.id}>
+                      <div className="bill-item-name">{item.name}</div>
+                      <div className="bill-item-qty">
+                        <button className="qty-btn" onClick={() => updateQty(item.id, -1)}>-</button>
+                        <span>{item.qty}</span>
+                        <button className="qty-btn" onClick={() => updateQty(item.id, 1)}>+</button>
+                      </div>
+                      <div className="bill-item-price">₹{(item.price * item.qty).toFixed(2)}</div>
+                    </div>
+                  ))
+                )}
+              </div>
+              
+              <div className="bill-totals">
+                <div className="bill-total-row">
+                  <span>Subtotal</span>
+                  <span>₹{subtotal.toFixed(2)}</span>
+                </div>
+                <div className="bill-total-row">
+                  <span>Tax (8%)</span>
+                  <span>₹{tax.toFixed(2)}</span>
+                </div>
+                <div className="bill-total-row grand-total">
+                  <span>Total</span>
+                  <span>₹{total.toFixed(2)}</span>
+                </div>
+              </div>
+              
+              <button 
+                className="btn-primary" 
+                onClick={generateBill} 
+                disabled={billItems.length === 0}
+              >
+                <i className="fa-solid fa-receipt"></i> Generate Bill & Dispatch WhatsApp
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // Daily Analysis Component
+    // ==========================================
+    const Analysis = ({ history, menuItems, stock, onDispatchAnalysisWhatsApp }) => {
+      const totalRevenue = history.reduce((sum, bill) => sum + bill.total, 0);
+      const totalLabor = history.reduce((sum, bill) => sum + bill.laborCost, 0);
+      
+      const ingredientUsage = {};
+      history.forEach(bill => {
+        bill.items.forEach(item => {
+          const menuItem = menuItems.find(m => m.id === item.id);
+          if (menuItem) {
+            menuItem.ingredients.forEach(ing => {
+              ingredientUsage[ing.id] = (ingredientUsage[ing.id] || 0) + (ing.qty * item.qty);
+            });
+          }
+        });
+      });
+      
+      return (
+        <div className="main-content">
+          <div className="header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+            <div>
+              <h1 className="header-title">Day-by-Day Analysis</h1>
+              <p className="header-subtitle">Performance, Usage, Costs, and Financial Audits</p>
+            </div>
+            <button 
+              className="btn-wa-hero"
+              onClick={() => onDispatchAnalysisWhatsApp(totalRevenue, totalLabor, ingredientUsage)}
+            >
+              <i className="fa-brands fa-whatsapp"></i> Send Daily Analysis to WhatsApp
+            </button>
+          </div>
+          
+          <div className="grid-2">
+            <div className="card">
+              <div className="card-title">Daily Financials</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--gray-100)', paddingBottom: '12px' }}>
+                  <span style={{ color: 'var(--text-light)' }}>Total Revenue</span>
+                  <span style={{ fontWeight: 600, fontSize: '18px' }}>₹{totalRevenue.toFixed(2)}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--gray-100)', paddingBottom: '12px' }}>
+                  <span style={{ color: 'var(--text-light)' }}>Est. Direct Labor Cost</span>
+                  <span style={{ fontWeight: 600, fontSize: '18px', color: 'var(--danger)' }}>-₹{totalLabor.toFixed(2)}</span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--gray-800)', fontWeight: 600 }}>Estimated Gross Profit</span>
+                  <span style={{ fontWeight: 700, fontSize: '20px', color: 'var(--success)' }}>₹{(totalRevenue - totalLabor).toFixed(2)}</span>
+                </div>
+              </div>
+            </div>
+            
+            <div className="card">
+              <div className="card-title">Revenue Chart</div>
+              <div className="chart-container">
+                {[...Array(7)].map((_, i) => {
+                  const height = i === 6 ? Math.max(10, (totalRevenue / 5000) * 100) : Math.random() * 80 + 10;
+                  return (
+                    <div className="chart-bar-group" key={i}>
+                      <div className="chart-bar" style={{ height: '100%' }}>
+                        <div className="chart-bar-fill" style={{ height: `${Math.min(height, 100)}%` }}></div>
+                      </div>
+                      <div className="chart-label">Day {i+1}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+          
+          <div className="card">
+            <div className="card-title">Ingredient Usage (Today)</div>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Ingredient Name</th>
+                  <th>Amount Used today</th>
+                  <th>Impact</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.keys(ingredientUsage).length === 0 ? (
+                  <tr>
+                    <td colSpan="3" style={{ textAlign: 'center', color: 'var(--text-light)' }}>No ingredients used yet today</td>
+                  </tr>
+                ) : (
+                  Object.keys(ingredientUsage).map(ingId => (
+                    <tr key={ingId}>
+                      <td>{stock.find(i => i.id === ingId)?.name || ingId}</td>
+                      <td style={{ fontWeight: 600 }}>
+                        {ingredientUsage[ingId]} {stock.find(i => i.id === ingId)?.unit}
+                      </td>
+                      <td><span className="badge">Deducted</span></td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // Management Dashboard (Inventory & Menu)
+    // ==========================================
+    const ManagementDashboard = ({ stock, setStock, menuItems, setMenuItems, onInventoryAdded, onMenuAdded }) => {
+      const [newStock, setNewStock] = useState({ name: '', stock: '', unit: 'pcs', threshold: '' });
+      const [newMenu, setNewMenu] = useState({ name: '', price: '', prepTime: '' });
+      const [newMenuIngredients, setNewMenuIngredients] = useState([]);
+      const [selIng, setSelIng] = useState('');
+      const [selQty, setSelQty] = useState('');
+
+      const addStock = () => {
+        if(!newStock.name || !newStock.stock || !newStock.threshold) return alert('Fill all fields');
+        const id = 'i' + (stock.length + Date.now());
+        const createdItem = { 
+          ...newStock, 
+          id, 
+          stock: Number(newStock.stock), 
+          threshold: Number(newStock.threshold) 
+        };
+        setStock(prev => [...prev, createdItem]);
+        onInventoryAdded(createdItem);
+        setNewStock({ name: '', stock: '', unit: 'pcs', threshold: '' });
+        showToast('Inventory Added & WhatsApp alert sent!');
+      };
+
+      const addIngredientToNewMenu = () => {
+        if(!selIng || !selQty) return;
+        setNewMenuIngredients(prev => [...prev, { id: selIng, qty: Number(selQty), name: stock.find(s=>s.id===selIng)?.name }]);
+        setSelQty('');
+      };
+
+      const addMenu = () => {
+        if(!newMenu.name || !newMenu.price || !newMenu.prepTime) return alert('Fill all fields');
+        if(newMenuIngredients.length === 0) return alert('Add at least one ingredient');
+        
+        const id = 'm' + (menuItems.length + Date.now());
+        const createdDish = { 
+          ...newMenu, 
+          id, 
+          price: Number(newMenu.price), 
+          prepTime: Number(newMenu.prepTime),
+          ingredients: newMenuIngredients.map(i => ({id: i.id, qty: i.qty, name: i.name})) 
+        };
+
+        setMenuItems(prev => [...prev, createdDish]);
+        onMenuAdded(createdDish);
+
+        setNewMenu({ name: '', price: '', prepTime: '' });
+        setNewMenuIngredients([]);
+        showToast('Menu Item Added & WhatsApp alert sent!');
+      };
+
+      return (
+        <div className="main-content">
+          <div className="header">
+            <h1 className="header-title">Management</h1>
+            <p className="header-subtitle">Add inventory ingredients and create menu recipes with automatic WhatsApp logging</p>
+          </div>
+
+          <div className="grid-2">
+            <div className="card">
+              <div className="card-title">Add New Inventory Stock</div>
+              <div className="form-group">
+                <label>Ingredient Name</label>
+                <input type="text" value={newStock.name} onChange={e => setNewStock({...newStock, name: e.target.value})} placeholder="e.g. Fresh Onions" />
+              </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Initial Stock</label>
+                  <input type="number" value={newStock.stock} onChange={e => setNewStock({...newStock, stock: e.target.value})} placeholder="0" />
+                </div>
+                <div className="form-group">
+                  <label>Unit</label>
+                  <select value={newStock.unit} onChange={e => setNewStock({...newStock, unit: e.target.value})}>
+                    <option value="pcs">Pieces (pcs)</option>
+                    <option value="g">Grams (g)</option>
+                    <option value="ml">Milliliters (ml)</option>
+                    <option value="kg">Kilograms (kg)</option>
+                  </select>
+                </div>
+              </div>
+              <div className="form-group">
+                <label>Low Stock Threshold (Alert limit)</label>
+                <input type="number" value={newStock.threshold} onChange={e => setNewStock({...newStock, threshold: e.target.value})} placeholder="e.g. 50" />
+              </div>
+              <button className="btn-primary" onClick={addStock}>
+                <i className="fa-solid fa-plus"></i> Add Inventory Item & Alert WhatsApp
+              </button>
+            </div>
+
+            <div className="card">
+              <div className="card-title">Add New Menu Item</div>
+              <div className="form-group">
+                <label>Menu Item Name</label>
+                <input type="text" value={newMenu.name} onChange={e => setNewMenu({...newMenu, name: e.target.value})} placeholder="e.g. Veggie Burger" />
+              </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Price (₹)</label>
+                  <input type="number" value={newMenu.price} onChange={e => setNewMenu({...newMenu, price: e.target.value})} placeholder="0" />
+                </div>
+                <div className="form-group">
+                  <label>Prep Time (mins) - Impacts Labor</label>
+                  <input type="number" value={newMenu.prepTime} onChange={e => setNewMenu({...newMenu, prepTime: e.target.value})} placeholder="10" />
+                </div>
+              </div>
+              
+              <div className="form-row" style={{ alignItems: 'flex-end', marginTop: '16px', borderTop: '1px dashed var(--gray-200)', paddingTop: '16px' }}>
+                <div className="form-group">
+                  <label>Ingredient</label>
+                  <select value={selIng} onChange={e => setSelIng(e.target.value)}>
+                    <option value="">-- Choose --</option>
+                    {stock.map(s => <option key={s.id} value={s.id}>{s.name} ({s.unit})</option>)}
+                  </select>
+                </div>
+                <div className="form-group">
+                  <label>Qty per dish</label>
+                  <input type="number" value={selQty} onChange={e => setSelQty(e.target.value)} placeholder="0" />
+                </div>
+                <button className="btn-primary" style={{ width: 'auto' }} onClick={addIngredientToNewMenu}>Add</button>
+              </div>
+
+              {newMenuIngredients.length > 0 && (
+                <div className="pill-list" style={{ marginBottom: '16px' }}>
+                  {newMenuIngredients.map((ing, idx) => (
+                    <div className="pill" key={idx}>
+                      {ing.name} ({ing.qty})
+                      <button onClick={() => setNewMenuIngredients(prev => prev.filter((_, i) => i !== idx))}><i className="fa-solid fa-xmark"></i></button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <button className="btn-primary" onClick={addMenu} style={{ background: 'var(--success)' }}>
+                <i className="fa-solid fa-utensils"></i> Create Menu Item & WhatsApp
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // Employee ERP Component
+    // ==========================================
+    const EmployeeERP = ({ employees, setEmployees, attendance, setAttendance, onEmployeeAdded, onAttendanceMarked }) => {
+      const [newEmp, setNewEmp] = useState({ name: '', role: '', baseSalary: '' });
+
+      const addEmployee = () => {
+        if(!newEmp.name || !newEmp.role || !newEmp.baseSalary) return alert('Fill all fields');
+        const id = 'e' + (employees.length + Date.now());
+        const createdEmp = { ...newEmp, id, baseSalary: Number(newEmp.baseSalary) };
+        setEmployees(prev => [...prev, createdEmp]);
+        onEmployeeAdded(createdEmp);
+        setNewEmp({ name: '', role: '', baseSalary: '' });
+        showToast('Employee Added & WhatsApp alert dispatched!');
+      };
+
+      const markAttendance = (empId, status, overtimeHours = 0) => {
+        setAttendance(prev => {
+          const newAtt = { ...prev };
+          newAtt[empId] = { status, overtimeHours: Number(overtimeHours) };
+          return newAtt;
+        });
+
+        const emp = employees.find(e => e.id === empId);
+        onAttendanceMarked(emp, status, Number(overtimeHours));
+        showToast(`Attendance updated for ${emp?.name} & WhatsApp alert dispatched!`);
+      };
+
+      return (
+        <div className="main-content">
+          <div className="header">
+            <h1 className="header-title">Employee ERP & Payroll</h1>
+            <p className="header-subtitle">Manage staff, attendance, and dynamic salary calculation with live WhatsApp alerts</p>
+          </div>
+
+          <div className="grid-2">
+            <div className="card">
+              <div className="card-title">Add New Employee</div>
+              <div className="form-group">
+                <label>Full Name</label>
+                <input type="text" value={newEmp.name} onChange={e => setNewEmp({...newEmp, name: e.target.value})} placeholder="e.g. Alice Cook" />
+              </div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Role</label>
+                  <input type="text" value={newEmp.role} onChange={e => setNewEmp({...newEmp, role: e.target.value})} placeholder="e.g. Cashier" />
+                </div>
+                <div className="form-group">
+                  <label>Base Monthly Salary (₹)</label>
+                  <input type="number" value={newEmp.baseSalary} onChange={e => setNewEmp({...newEmp, baseSalary: e.target.value})} placeholder="15000" />
+                </div>
+              </div>
+              <button className="btn-primary" onClick={addEmployee}>
+                <i className="fa-solid fa-user-plus"></i> Add Employee & Alert WhatsApp
+              </button>
+            </div>
+
+            <div className="card">
+              <div className="card-title">Today's Attendance</div>
+              <div className="stock-list">
+                {employees.map(emp => {
+                  const empRecord = attendance[emp.id] || { status: 'none', overtimeHours: 0 };
+                  return (
+                    <div className="stock-item" key={emp.id}>
+                      <div className="stock-details">
+                        <h4>{emp.name}</h4>
+                        <p>{emp.role}</p>
+                      </div>
+                      <div className="attendance-controls">
+                        <button 
+                          className={`attendance-btn ${empRecord.status === 'present' ? 'active-present' : ''}`}
+                          onClick={() => markAttendance(emp.id, 'present', empRecord.overtimeHours)}
+                        >Present</button>
+                        <button 
+                          className={`attendance-btn ${empRecord.status === 'absent' ? 'active-absent' : ''}`}
+                          onClick={() => markAttendance(emp.id, 'absent', 0)}
+                        >Absent</button>
+                        
+                        <input 
+                          type="number" 
+                          placeholder="OT Hrs" 
+                          className="overtime-input form-group" 
+                          style={{marginBottom:0}}
+                          value={empRecord.overtimeHours || ''}
+                          disabled={empRecord.status === 'absent'}
+                          onChange={e => {
+                            if(empRecord.status !== 'absent') {
+                              markAttendance(emp.id, empRecord.status, e.target.value);
+                            }
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-title">Dynamic Payroll Calculation (Current Month)</div>
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Base Salary</th>
+                  <th>Daily Wage</th>
+                  <th>Current Adjustments</th>
+                  <th>Calculated Pay</th>
+                </tr>
+              </thead>
+              <tbody>
+                {employees.map(emp => {
+                  const dailyWage = emp.baseSalary / 30;
+                  const hourlyRate = dailyWage / 8;
+                  const overtimeRate = hourlyRate * 1.5;
+
+                  const record = attendance[emp.id] || { status: 'present', overtimeHours: 0 };
+                  
+                  let absentPenalty = record.status === 'absent' ? dailyWage : 0;
+                  let overtimeBonus = record.overtimeHours * overtimeRate;
+
+                  const finalPay = emp.baseSalary - absentPenalty + overtimeBonus;
+
+                  return (
+                    <tr key={emp.id}>
+                      <td>
+                        <strong>{emp.name}</strong><br/>
+                        <span style={{fontSize:'12px', color:'var(--text-light)'}}>{emp.role}</span>
+                      </td>
+                      <td>₹{emp.baseSalary.toFixed(2)}</td>
+                      <td>₹{dailyWage.toFixed(2)}</td>
+                      <td>
+                        {record.status === 'absent' && <span style={{color:'var(--danger)', display:'block'}}>- ₹{absentPenalty.toFixed(2)} (1 Day Absent)</span>}
+                        {record.overtimeHours > 0 && <span style={{color:'var(--success)', display:'block'}}>+ ₹{overtimeBonus.toFixed(2)} ({record.overtimeHours}hrs OT)</span>}
+                        {record.status !== 'absent' && record.overtimeHours === 0 && <span style={{color:'var(--text-light)'}}>Standard</span>}
+                      </td>
+                      <td style={{fontWeight: 700, color: 'var(--primary-blue)'}}>₹{finalPay.toFixed(2)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // 3. Floating Live WhatsApp Toast & Dispatch Center
+    // ==========================================
+    const WhatsAppLiveToast = ({ toast, onClose }) => {
+      if (!toast) return null;
+
+      const waUrl = getWhatsAppUrl(toast.phone, toast.text);
+
+      return (
+        <div className="wa-toast-container">
+          <div className="wa-toast-card">
+            <div className="wa-toast-header">
+              <div className="wa-toast-brand">
+                <i className="fa-brands fa-whatsapp" style={{ fontSize: '16px' }}></i> WhatsApp Text Dispatched
+              </div>
+              <div className="wa-toast-recipient">
+                To: {toast.phone}
+              </div>
+            </div>
+            
+            <div className="wa-toast-body">
+              {toast.text}
+            </div>
+
+            <div className="wa-toast-footer">
+              <a 
+                href={waUrl} 
+                target="_blank" 
+                rel="noopener noreferrer" 
+                className="wa-toast-btn"
+              >
+                <i className="fa-brands fa-whatsapp"></i> Open in WhatsApp Web
+              </a>
+              <button className="wa-toast-dismiss" onClick={onClose}>
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    const WhatsAppDispatchModal = ({ isOpen, onClose, dispatches, whatsappPhone, autoOpen, setAutoOpen, onSendTest }) => {
+      if (!isOpen) return null;
+
+      return (
+        <div className="modal-overlay" onClick={onClose}>
+          <div className="modal-card" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <div className="modal-title">
+                <i className="fa-brands fa-whatsapp" style={{ color: 'var(--wa-green)', fontSize: '24px' }}></i>
+                WhatsApp Notification Center
+              </div>
+              <button className="modal-close" onClick={onClose}><i className="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div className="modal-body">
+              <div style={{ background: 'var(--wa-light)', padding: '14px 18px', borderRadius: '10px', marginBottom: '20px', border: '1px solid rgba(37, 211, 102, 0.4)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--wa-dark-green)' }}>
+                    Active WhatsApp Recipient:
+                  </span>
+                  <span style={{ fontSize: '14px', fontWeight: 700, color: 'var(--gray-800)' }}>
+                    {whatsappPhone}
+                  </span>
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-light)' }}>
+                  All updates from Billing, Inventory, Daily Analysis, and Employee ERP are dispatched as text to this number.
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', gap: '10px', flexWrap: 'wrap' }}>
+                <label style={{ fontSize: '13px', color: 'var(--gray-800)', display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input 
+                    type="checkbox" 
+                    checked={autoOpen} 
+                    onChange={e => setAutoOpen(e.target.checked)} 
+                  />
+                  Auto-launch WhatsApp Web in new tab on each update
+                </label>
+
+                <button 
+                  className="btn-open-wa"
+                  onClick={onSendTest}
+                >
+                  <i className="fa-solid fa-paper-plane"></i> Send Test WhatsApp Text
+                </button>
+              </div>
+
+              <h4 style={{ fontSize: '14px', fontWeight: 600, color: 'var(--gray-800)', marginBottom: '12px' }}>
+                Dispatched WhatsApp Messages Log ({dispatches.length})
+              </h4>
+
+              {dispatches.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-light)' }}>
+                  <i className="fa-brands fa-whatsapp" style={{ fontSize: '32px', marginBottom: '8px', opacity: 0.5 }}></i>
+                  <p>No messages dispatched yet in this session.</p>
+                </div>
+              ) : (
+                <div className="dispatch-history-list">
+                  {dispatches.map((item, idx) => (
+                    <div className="dispatch-item" key={item.id || idx}>
+                      <div className="dispatch-item-meta">
+                        <span style={{ fontWeight: 600, color: 'var(--gray-800)' }}>
+                          {item.title}
+                        </span>
+                        <span style={{ color: 'var(--text-light)', fontSize: '11px' }}>
+                          {item.timestamp}
+                        </span>
+                      </div>
+                      <div className="dispatch-text-box">
+                        {item.text}
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                        <a 
+                          href={getWhatsAppUrl(whatsappPhone, item.text)} 
+                          target="_blank" 
+                          rel="noopener noreferrer" 
+                          className="btn-open-wa"
+                        >
+                          <i className="fa-brands fa-whatsapp"></i> Open in WhatsApp
+                        </a>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // App Component
+    // ==========================================
+    const App = () => {
+      // Prompt for WhatsApp number every fresh session; remembers phone for easy re-entry
+      const [whatsappPhone, setWhatsappPhone] = useState(() => {
+        return localStorage.getItem('smartstock_wa_phone') || '+91 9876543210';
+      });
+
+      // Starts as false so the WhatsApp number enter space is always presented on initial open
+      const [isLoggedIn, setIsLoggedIn] = useState(false);
+
+      // Active view (Dashboard is the main page that opens up)
+      const [currentView, setCurrentView] = useState('dashboard');
+
+      // Application State
+      const [stock, setStock] = useState(initialStock);
+      const [menuItems, setMenuItems] = useState(initialMenuItems);
+      const [history, setHistory] = useState(initialHistoryData);
+      const [employees, setEmployees] = useState(initialEmployees);
+      const [attendance, setAttendance] = useState(initialAttendanceData);
+
+      // Summary Hub & WhatsApp Log State
+      const [summaryLog, setSummaryLog] = useState(initialSummaryLogData);
+      const [whatsappDispatches, setWhatsappDispatches] = useState([]);
+      const [activeToast, setActiveToast] = useState(null);
+      const [isDispatchModalOpen, setIsDispatchModalOpen] = useState(false);
+      const [autoOpenWA, setAutoOpenWA] = useState(false);
+
+      // WhatsApp Login handler
+      const handleLogin = (code, number) => {
+        const fullPhone = `${code} ${number}`;
+        setWhatsappPhone(fullPhone);
+        localStorage.setItem('smartstock_wa_phone', fullPhone);
+        setIsLoggedIn(true);
+
+        // Initial welcome dispatch
+        const welcomeText = `🚀 *[SmartStock OS Activated]*\n` +
+          `Welcome! System opened with WhatsApp number: ${fullPhone}.\n` +
+          `All live operational updates across Billing, Stock, Daily Analysis, and ERP are now dispatched to this chat.`;
+
+        logSummaryEvent({
+          module: 'ANALYSIS',
+          title: 'System Access Granted via WhatsApp',
+          description: `User authenticated with WhatsApp: ${fullPhone}. Operational alert routing initialized.`,
+          tags: ['Connected', fullPhone],
+          rawText: welcomeText
+        });
+      };
+
+      // Change number handler
+      const handleChangeNumber = () => {
+        setIsLoggedIn(false);
+      };
+
+      // Unified Summary Logger + WhatsApp Dispatcher
+      const logSummaryEvent = (eventData) => {
+        const id = 'log-' + Date.now() + Math.random().toString(36).substring(2, 5);
+        const timestamp = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        
+        const newLogEntry = {
+          id,
+          module: eventData.module,
+          title: eventData.title,
+          description: eventData.description,
+          tags: eventData.tags || [],
+          timestamp,
+          rawText: eventData.rawText
+        };
+
+        setSummaryLog(prev => [newLogEntry, ...prev]);
+
+        // WhatsApp dispatch record
+        const dispatchRecord = {
+          id: 'wa-' + Date.now(),
+          title: eventData.title,
+          text: eventData.rawText,
+          phone: whatsappPhone,
+          timestamp: new Date().toLocaleTimeString(),
+          status: 'Delivered'
+        };
+
+        setWhatsappDispatches(prev => [dispatchRecord, ...prev]);
+
+        // Trigger floating live toast
+        setActiveToast({
+          phone: whatsappPhone,
+          text: eventData.rawText
+        });
+
+        // Auto-launch WhatsApp if user enabled
+        if (autoOpenWA) {
+          const url = getWhatsAppUrl(whatsappPhone, eventData.rawText);
+          window.open(url, '_blank');
+        }
+      };
+
+      // Handler: Bill Completed in Billing System
+      const handleBillingCompleted = (billData, depletedItems) => {
+        const itemsListStr = billData.items.map(i => `${i.qty}x ${i.name}`).join(', ');
+        
+        const waText = `🧾 *[SmartStock Bill Alert]*\n` +
+          `🍽 *Table:* ${billData.table}\n` +
+          `💰 *Total:* ₹${billData.total.toFixed(2)}\n` +
+          `📦 *Items:* ${itemsListStr}\n` +
+          `⏱ *Labor Cost:* ₹${billData.laborCost.toFixed(2)}\n` +
+          `🕒 *Time:* ${new Date().toLocaleTimeString()}\n` +
+          `_Stock auto-deducted successfully._`;
+
+        logSummaryEvent({
+          module: 'BILLING',
+          title: `Bill Completed - ${billData.table}`,
+          description: `Order total ₹${billData.total.toFixed(2)} (${itemsListStr}). Direct labor cost: ₹${billData.laborCost.toFixed(2)}.`,
+          tags: [billData.table, `₹${billData.total.toFixed(2)}`, `${billData.items.length} Items`],
+          rawText: waText
+        });
+
+        // If depleted items crossed threshold
+        depletedItems.forEach(item => {
+          const alertText = `⚠️ *[SmartStock Stock Warning]*\n` +
+            `🚨 Ingredient *${item.name}* dropped to *${item.stock} ${item.unit}*!\n` +
+            `Min threshold is ${item.threshold} ${item.unit}.\n` +
+            `_Replenishment required urgently._`;
+
+          logSummaryEvent({
+            module: 'ALERT',
+            title: `Low Stock Warning: ${item.name}`,
+            description: `Stock level dropped to ${item.stock} ${item.unit} (Threshold: ${item.threshold} ${item.unit}). Immediate replenishment advised.`,
+            tags: [item.name, `${item.stock} ${item.unit}`, 'Critical'],
+            rawText: alertText
+          });
+        });
+      };
+
+      // Handler: Quick Restock
+      const handleQuickRestock = (itemId) => {
+        const item = stock.find(s => s.id === itemId);
+        if (!item) return;
+
+        const addAmount = item.threshold * 2;
+        setStock(prev => prev.map(s => s.id === itemId ? { ...s, stock: s.stock + addAmount } : s));
+
+        const waText = `📦 *[SmartStock Restock Alert]*\n` +
+          `✅ Restocked: *${item.name}*\n` +
+          `📈 Added: +${addAmount} ${item.unit}\n` +
+          `📊 New Level: ${item.stock + addAmount} ${item.unit} (Healthy)`;
+
+        logSummaryEvent({
+          module: 'INVENTORY',
+          title: `Restocked ${item.name}`,
+          description: `Added +${addAmount} ${item.unit} to stock. New balance: ${item.stock + addAmount} ${item.unit}.`,
+          tags: [item.name, `+${addAmount} ${item.unit}`, 'Healthy'],
+          rawText: waText
+        });
+
+        showToast(`Restocked ${item.name} & WhatsApp alert sent!`);
+      };
+
+      // Handler: Inventory Added
+      const handleInventoryAdded = (createdItem) => {
+        const waText = `📦 *[SmartStock New Inventory]*\n` +
+          `➕ Added: *${createdItem.name}*\n` +
+          `📊 Stock: ${createdItem.stock} ${createdItem.unit}\n` +
+          `⚠️ Alert Threshold: ${createdItem.threshold} ${createdItem.unit}`;
+
+        logSummaryEvent({
+          module: 'INVENTORY',
+          title: `New Inventory Added - ${createdItem.name}`,
+          description: `Added ${createdItem.name} with initial stock of ${createdItem.stock} ${createdItem.unit} and alert threshold ${createdItem.threshold} ${createdItem.unit}.`,
+          tags: [createdItem.name, `${createdItem.stock} ${createdItem.unit}`, 'Active'],
+          rawText: waText
+        });
+      };
+
+      // Handler: Menu Added
+      const handleMenuAdded = (createdDish) => {
+        const ingredientsSummary = createdDish.ingredients.map(i => `${i.name || i.id} (${i.qty})`).join(', ');
+
+        const waText = `🍽 *[SmartStock Menu Update]*\n` +
+          `✨ New Dish: *${createdDish.name}*\n` +
+          `💰 Price: ₹${createdDish.price.toFixed(2)}\n` +
+          `⏱ Prep Time: ${createdDish.prepTime} mins\n` +
+          `🥣 Ingredients: ${ingredientsSummary}`;
+
+        logSummaryEvent({
+          module: 'MENU',
+          title: `New Dish Created - ${createdDish.name}`,
+          description: `Added to menu at ₹${createdDish.price.toFixed(2)} (${createdDish.prepTime} mins prep). Requires ${createdDish.ingredients.length} ingredients.`,
+          tags: [createdDish.name, `₹${createdDish.price.toFixed(2)}`, `${createdDish.ingredients.length} Ing`],
+          rawText: waText
+        });
+      };
+
+      // Handler: Attendance Marked
+      const handleAttendanceMarked = (emp, status, otHours) => {
+        const waText = `👥 *[SmartStock ERP Attendance]*\n` +
+          `👤 Employee: *${emp?.name}* (${emp?.role})\n` +
+          `📋 Status: *${status.toUpperCase()}*\n` +
+          `⏰ Overtime: ${otHours > 0 ? `${otHours} hours` : 'None'}\n` +
+          `💰 Dynamic payroll adjusted.`;
+
+        logSummaryEvent({
+          module: 'ERP',
+          title: `Attendance: ${emp?.name} (${status.toUpperCase()})`,
+          description: `${emp?.name} marked ${status}${otHours > 0 ? ` with ${otHours} hrs overtime` : ''}. Payroll calculations updated.`,
+          tags: [emp?.name, status, otHours > 0 ? `+${otHours}h OT` : 'Standard'],
+          rawText: waText
+        });
+      };
+
+      // Handler: Employee Added
+      const handleEmployeeAdded = (createdEmp) => {
+        const waText = `👥 *[SmartStock New Staff]*\n` +
+          `👤 Employee: *${createdEmp.name}*\n` +
+          `💼 Role: ${createdEmp.role}\n` +
+          `💵 Base Salary: ₹${createdEmp.baseSalary.toLocaleString()}/mo`;
+
+        logSummaryEvent({
+          module: 'ERP',
+          title: `New Employee Enrolled - ${createdEmp.name}`,
+          description: `Registered ${createdEmp.name} as ${createdEmp.role} with base monthly salary ₹${createdEmp.baseSalary.toLocaleString()}.`,
+          tags: [createdEmp.name, createdEmp.role, `₹${createdEmp.baseSalary}/mo`],
+          rawText: waText
+        });
+      };
+
+      // Handler: Daily Analysis WhatsApp Briefing
+      const handleDispatchAnalysisWhatsApp = (totalRev, totalLaborCost, usage) => {
+        const profit = totalRev - totalLaborCost;
+        const margin = totalRev > 0 ? ((profit / totalRev) * 100).toFixed(1) : 0;
+        const topUsedCount = Object.keys(usage).length;
+
+        const waText = `📊 *[SmartStock Daily Financial Brief]*\n` +
+          `📅 Date: ${new Date().toLocaleDateString()}\n` +
+          `💰 Total Revenue: ₹${totalRev.toFixed(2)}\n` +
+          `🛠 Labor Expenses: -₹${totalLaborCost.toFixed(2)}\n` +
+          `📈 Est. Gross Profit: *₹${profit.toFixed(2)}* (${margin}% margin)\n` +
+          `🥣 Ingredients Depleted: ${topUsedCount} categories\n` +
+          `━━━━━━━━━━━━━━━━━━━\n` +
+          `_Dispatched to owner at ${whatsappPhone}_`;
+
+        logSummaryEvent({
+          module: 'ANALYSIS',
+          title: 'Daily Financial Analysis Briefing',
+          description: `Consolidated daily financials: Revenue ₹${totalRev.toFixed(2)}, Gross Profit ₹${profit.toFixed(2)}, Labor ₹${totalLaborCost.toFixed(2)}.`,
+          tags: [`Rev ₹${totalRev.toFixed(2)}`, `Profit ₹${profit.toFixed(2)}`, `${margin}% Margin`],
+          rawText: waText
+        });
+
+        showToast('Daily Analysis summary dispatched to WhatsApp!');
+      };
+
+      // Handler: Full Comprehensive Summary to WhatsApp
+      const handleSendDailySummaryToWhatsApp = () => {
+        const totalRev = history.reduce((s, b) => s + b.total, 0);
+        const totalLaborCost = history.reduce((s, b) => s + b.laborCost, 0);
+        const profit = totalRev - totalLaborCost;
+        const lowItems = stock.filter(s => s.stock <= s.threshold);
+        const presentEmps = employees.filter(e => (attendance[e.id]?.status || 'present') === 'present').length;
+
+        const fullBriefing = `📊 *[SmartStock Operations Briefing]*\n` +
+          `📅 ${new Date().toLocaleDateString()} | 🕒 ${new Date().toLocaleTimeString()}\n` +
+          `━━━━━━━━━━━━━━━━━━━\n` +
+          `💰 *Financial Overview:*\n` +
+          `• Revenue: ₹${totalRev.toFixed(2)} (${history.length} Bills)\n` +
+          `• Direct Labor: ₹${totalLaborCost.toFixed(2)}\n` +
+          `• Gross Profit: ₹${profit.toFixed(2)}\n` +
+          `━━━━━━━━━━━━━━━━━━━\n` +
+          `📦 *Inventory Status:*\n` +
+          `• Healthy Items: ${stock.length - lowItems.length}/${stock.length}\n` +
+          `• Low-Stock Alerts: ${lowItems.length > 0 ? lowItems.map(i => i.name).join(', ') : 'None'}\n` +
+          `━━━━━━━━━━━━━━━━━━━\n` +
+          `👥 *Workforce & ERP:*\n` +
+          `• Staff On-Duty: ${presentEmps}/${employees.length}\n` +
+          `━━━━━━━━━━━━━━━━━━━\n` +
+          `_Automated operations log from SmartStock OS_`;
+
+        logSummaryEvent({
+          module: 'ANALYSIS',
+          title: 'Executive Daily Briefing Dispatched',
+          description: `Dispatched complete operations briefing (Revenue, Inventory, ERP, Profit) to WhatsApp: ${whatsappPhone}.`,
+          tags: ['Executive Briefing', `₹${totalRev.toFixed(2)}`, 'All Modules'],
+          rawText: fullBriefing
+        });
+
+        const url = getWhatsAppUrl(whatsappPhone, fullBriefing);
+        window.open(url, '_blank');
+        showToast('Executive briefing prepared & WhatsApp Web launched!');
+      };
+
+      const handleSendTestWhatsApp = () => {
+        const testText = `🔔 *[SmartStock Test Alert]*\n` +
+          `✅ Test ping dispatched successfully to *${whatsappPhone}*.\n` +
+          `🕒 Timestamp: ${new Date().toLocaleTimeString()}\n` +
+          `All summary updates are verified and active!`;
+
+        logSummaryEvent({
+          module: 'ANALYSIS',
+          title: 'WhatsApp Notification Test Ping',
+          description: `Sent verification test ping to WhatsApp number: ${whatsappPhone}.`,
+          tags: ['Test Ping', 'Verified'],
+          rawText: testText
+        });
+
+        showToast('Test WhatsApp message generated!');
+      };
+
+      const logBill = (billData) => {
+        setHistory(prev => [billData, ...prev]);
+      };
+
+      // 1. Initial State: WhatsApp Number Enter Space
+      if (!isLoggedIn) {
+        return <WhatsAppAuthGate onLogin={handleLogin} savedPhone={whatsappPhone} />;
+      }
+
+      // 2. Main Page Opens Up
+      return (
+        <React.Fragment>
+          <Sidebar 
+            currentView={currentView} 
+            setCurrentView={setCurrentView} 
+            summaryCount={summaryLog.length}
+            whatsappPhone={whatsappPhone}
+            onOpenDispatchCenter={() => setIsDispatchModalOpen(true)}
+          />
+
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
+            <AppTopBar 
+              currentView={currentView} 
+              whatsappPhone={whatsappPhone}
+              onOpenDispatchCenter={() => setIsDispatchModalOpen(true)}
+              onChangeNumber={handleChangeNumber}
+            />
+
+            <div style={{ flex: 1, overflowY: 'auto' }}>
+              {/* Main Page (Dashboard with embedded Summary Block) */}
+              {currentView === 'dashboard' && (
+                <Dashboard 
+                  stock={stock} 
+                  setStock={setStock} 
+                  onQuickRestock={handleQuickRestock}
+                  setCurrentView={setCurrentView}
+                  summaryLog={summaryLog}
+                  history={history}
+                  employees={employees}
+                  attendance={attendance}
+                  menuItems={menuItems}
+                  whatsappPhone={whatsappPhone}
+                  dispatchesCount={whatsappDispatches.length}
+                  onSendDailySummaryToWhatsApp={handleSendDailySummaryToWhatsApp}
+                />
+              )}
+
+              {/* Dedicated Summary Hub View */}
+              {currentView === 'summary' && (
+                <div className="main-content">
+                  <SummaryBlock 
+                    summaryLog={summaryLog}
+                    stock={stock}
+                    history={history}
+                    employees={employees}
+                    attendance={attendance}
+                    menuItems={menuItems}
+                    whatsappPhone={whatsappPhone}
+                    dispatchesCount={whatsappDispatches.length}
+                    onSendDailySummaryToWhatsApp={handleSendDailySummaryToWhatsApp}
+                  />
+                </div>
+              )}
+
+              {/* Billing System */}
+              {currentView === 'billing' && (
+                <BillingSystem 
+                  stock={stock} 
+                  setStock={setStock} 
+                  logBill={logBill} 
+                  menuItems={menuItems}
+                  onBillingCompleted={handleBillingCompleted}
+                />
+              )}
+
+              {/* Daily Analysis */}
+              {currentView === 'analysis' && (
+                <Analysis 
+                  history={history} 
+                  menuItems={menuItems} 
+                  stock={stock} 
+                  onDispatchAnalysisWhatsApp={handleDispatchAnalysisWhatsApp}
+                />
+              )}
+
+              {/* Inventory & Menu Management */}
+              {currentView === 'management' && (
+                <ManagementDashboard 
+                  stock={stock} 
+                  setStock={setStock} 
+                  menuItems={menuItems} 
+                  setMenuItems={setMenuItems} 
+                  onInventoryAdded={handleInventoryAdded}
+                  onMenuAdded={handleMenuAdded}
+                />
+              )}
+
+              {/* Employee ERP */}
+              {currentView === 'erp' && (
+                <EmployeeERP 
+                  employees={employees} 
+                  setEmployees={setEmployees} 
+                  attendance={attendance} 
+                  setAttendance={setAttendance} 
+                  onEmployeeAdded={handleEmployeeAdded}
+                  onAttendanceMarked={handleAttendanceMarked}
+                />
+              )}
+            </div>
+          </div>
+
+          {/* Floating WhatsApp Live Alert */}
+          <WhatsAppLiveToast 
+            toast={activeToast} 
+            onClose={() => setActiveToast(null)} 
+          />
+
+          {/* WhatsApp Notification Center Modal */}
+          <WhatsAppDispatchModal 
+            isOpen={isDispatchModalOpen}
+            onClose={() => setIsDispatchModalOpen(false)}
+            dispatches={whatsappDispatches}
+            whatsappPhone={whatsappPhone}
+            autoOpen={autoOpenWA}
+            setAutoOpen={setAutoOpenWA}
+            onSendTest={handleSendTestWhatsApp}
+          />
+        </React.Fragment>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
